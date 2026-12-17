@@ -84,7 +84,10 @@ class Music:
 class VideoStats:
     """Engagement figures at the time the video was scraped.
 
-    A figure TikTok did not provide is ``None``.
+    A figure TikTok did not provide is ``None``. TikTok's page rounds large
+    figures as it displays them (e.g. 47,800,000 instead of the exact
+    count); only ``saves`` is always exact. The TikTok Research API gives
+    exact counts.
 
     Attributes:
         views: How often the video was played.
@@ -105,8 +108,8 @@ class VideoStats:
     @classmethod
     def from_raw(cls, item: dict[str, Any]) -> "VideoStats":
         """Build from TikTok's video data, which holds the figures twice."""
-        # ``statsV2`` holds the figures as text, without the rounding that
-        # ``stats`` sometimes applies; fall back to ``stats``.
+        # ``statsV2`` holds the figures as text and also has ``repostCount``;
+        # fall back to ``stats`` for anything missing. Both are rounded alike.
         v2 = item.get("statsV2") or {}
         v1 = item.get("stats") or {}
 
