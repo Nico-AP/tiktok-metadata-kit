@@ -69,6 +69,11 @@ full API surface, including raw queries and resume-from-checkpoint via
 The scraper reads public videos from tiktok.com, without an account or API
 access: their information, their caption (transcript) and their media files.
 
+**Use it responsibly.** The scraper reads public pages as a browser would.
+Make sure your use complies with TikTok's terms and with data protection
+law: videos, captions and profiles contain personal data. Keep the default
+pace, and collect only what your project needs.
+
 ```python
 from tiktok_metadata_kit.scraper import TikTokScraper
 
@@ -467,6 +472,8 @@ it to production PyPI.
        --extra-index-url https://pypi.org/simple/ \
        --pre tiktok-metadata-kit==1.2.0rc1
    python -c "from tiktok_metadata_kit.research_api import ResearchAPIClient"
+   python -c "from tiktok_metadata_kit.scraper import TikTokScraper"
+   tiktok-kit --version
    ```
 
    (The `--extra-index-url` lets pip resolve regular dependencies from real
