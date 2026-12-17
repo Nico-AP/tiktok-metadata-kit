@@ -12,7 +12,8 @@ A Python library for TikTok metadata collection, with support for web scraping a
 
 ### Install
 
-The base install gives you the Research API client:
+The install includes the Research API client, the scraper and the
+command-line tool `tiktok-kit`:
 
 ```bash
 pip install tiktok-metadata-kit
@@ -65,7 +66,115 @@ full API surface, including raw queries and resume-from-checkpoint via
 
 ### Use the scraper
 
-> This is currently work in progress and not yet included in the package.
+The scraper reads public videos from tiktok.com, without an account or API
+access: their information, their caption (transcript) and their media files.
+
+```python
+from tiktok_metadata_kit.scraper import TikTokScraper
+
+with TikTokScraper() as scraper:
+    # An ID or a link both work.
+    video = scraper.get_video("https://www.tiktok.com/@user/video/7470493179767344430")
+
+    print(video.description)
+    print(video.author.username, video.created_at, video.duration)
+    print(video.stats.views, video.stats.likes, video.stats.comments)
+
+    # The caption in the language spoken in the video, if TikTok has one.
+    if video.has_caption:
+        caption = scraper.get_caption(video)
+        print(caption.text)
+
+    # Save the video as downloads/<id>.mp4 (a slideshow as downloads/<id>/).
+    saved = scraper.download_media(video, "downloads")
+    print(saved.paths)
+```
+
+Everything TikTok sent about the video is kept in `video.raw`, for fields
+that have no attribute of their own.
+
+**Many videos.** `get_videos` handles a list and doesn't stop on a single
+problem. Each result says whether it worked:
+
+```python
+for result in scraper.get_videos(["7470493179767344430", "https://www.tiktok.com/@user/video/..."]):
+    if result.ok:
+        print(result.video.description)
+    else:
+        print(result.input, result.status, result.error)
+```
+
+`status` is `"ok"`, `"unavailable"` (deleted, private, ...) or `"failed"`
+(anything else). `get_videos` stops early only when going on is pointless,
+with a `StoppedError`: when TikTok keeps refusing it (`TooManyBlocksError`)
+or after five videos in a row failed (`TooManyFailuresError`).
+
+**Errors.** `get_video` raises an error instead. All of them can be caught
+with `ScraperError`. A `StoppedError` means the scraper gave up on the whole
+run, not on one video; its cause is the last request's error:
+
+| Error                   | Meaning                                                                                                                                              |
+|-------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `InvalidVideoError`     | Not a video ID or link. Short links (`vm.tiktok.com/...`) don't work: open them and copy the full link                                               |
+| `VideoUnavailableError` | TikTok won't show the video. `reason` is `"not_found"`, `"private"`, `"unavailable"` or `"unknown"`; `status_code` and `status_msg` are TikTok's own |
+| `BlockedError`          | TikTok refused a download, or a page while pausing is turned off                                                                                     |
+| `RequestError`          | TikTok could not be reached; try again later                                                                                                         |
+| `PageStructureError`    | The page didn't contain the video's data. If this happens for every video, TikTok changed its pages                                                  |
+| `MediaError`            | A media file is not offered, too large or empty                                                                                                      |
+| `TooManyBlocksError`    | A `StoppedError`: TikTok kept refusing to serve the scraper, also after pausing. Wait an hour or more                                                |
+| `TooManyFailuresError`  | A `StoppedError`: `get_videos` gave up after several videos in a row failed                                                                          |
+
+**Pace.** The scraper waits about one second between videos (±30%, so
+requests are not perfectly regular). Change it with
+`TikTokScraper(delay=2.0)`. Requesting many videos quickly makes TikTok
+refuse requests sooner.
+
+**Retries and pauses.** A request that fails because of network trouble or a
+server error is tried again twice, after 2 and 4 seconds. When TikTok refuses
+to serve the scraper, it gets fresh cookies and pauses before trying again:
+1 minute, then 2, then 4. If TikTok still refuses, it gives up with
+`TooManyBlocksError`. Pauses are reported through Python's `logging`. To change
+these rules, pass a `RetryPolicy`:
+
+```python
+from tiktok_metadata_kit.scraper import RetryPolicy, TikTokScraper
+
+scraper = TikTokScraper(retry=RetryPolicy(cooldown=120, max_cooldowns=5))
+```
+
+`RetryPolicy(max_cooldowns=0)` turns pausing off: the first refusal raises
+`BlockedError`, for programs that pause on their own.
+
+**Media.** Videos are saved without TikTok's watermark by default; pass
+`watermark=True` for TikTok's own download file. `scraper.list_media(video)`
+lists every file TikTok offers (qualities, codecs), and
+`download_media(video, folder, source=...)` saves a specific one. Download
+soon after getting the video: the links expire, and they only work with the
+scraper that loaded the video.
+
+### Use the command-line tool
+
+Installing the package adds the command `tiktok-kit`.
+
+Save information about videos to a spreadsheet (`.csv`) or, with all raw
+data, to JSON Lines (`.jsonl`):
+
+```bash
+tiktok-kit videos https://www.tiktok.com/@user/video/7470493179767344430 --output videos.csv
+```
+
+Download videos and slideshows, with their captions:
+
+```bash
+tiktok-kit download --file links.txt --folder downloads --captions
+```
+
+`--file` takes a text file with one ID or link per line, or a CSV file with a
+column of links. `tiktok-kit download` also writes `report.csv` to the folder,
+listing what was saved for each video. The tool pauses when TikTok refuses
+it, and stops if TikTok keeps refusing or five videos in a row fail; run it
+again later with the remaining videos.
+`tiktok-kit --help` lists all options.
 
 
 ## Development
@@ -140,6 +249,11 @@ can inject an `httpx.MockTransport` and drive the client without network
 access or real credentials. The `MockHandler` helper in
 `tests/research_api/conftest.py` records each request and returns programmed
 responses in FIFO order — see existing tests for usage patterns.
+
+The scraper tests use the same mechanism: `TikTokScraper(transport=...)`
+takes an `httpx.MockTransport`, and `FakeTikTok` in
+`tests/scraper/conftest.py` serves fake pages and files per URL. Nothing
+contacts tiktok.com.
 
 No live API credentials are needed to run the suite.
 
