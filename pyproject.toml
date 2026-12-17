@@ -9,9 +9,6 @@ build-backend = "hatchling.build"
 [tool.hatch.version]
 source = "vcs"
 
-[tool.hatch.build.targets.wheel]
-exclude = ["src/tiktok_metadata_kit/scraper/**"]
-
 # ==== Project details ====
 [project]
 name = "tiktok-metadata-kit"
@@ -43,12 +40,20 @@ dependencies = [
     "httpx>=0.28",
 ]
 
-# Removed until scraper is shipped:
-# [project.optional-dependencies]
-# scraper = [
-#     "beautifulsoup4>=4.14",
-#     "selenium>=4.44",
-# ]
+[project.scripts]
+tiktok-kit = "tiktok_metadata_kit.cli:main"
+
+# Tools for developing the kit; `uv sync` installs them, `uv.lock` pins them.
+[dependency-groups]
+dev = [
+    "coverage>=7.14.1",
+    "mypy>=2.1.0",
+    "pip-audit>=2.10.1",
+    "pre-commit>=4.6.0",
+    "pre-commit-uv>=4.1",  # lets pre-commit build its hook environments with uv
+    "pytest>=9.1.0",
+    "ruff>=0.15.17",
+]
 
 [project.urls]
 Homepage = "https://github.com/Nico-AP/tiktok-metadata-kit"
@@ -59,7 +64,6 @@ Changelog = "https://github.com/Nico-AP/tiktok-metadata-kit/releases"
 # ==== ruff ====
 [tool.ruff]
 target-version = "py312"
-extend-exclude = ["scraper"]  # temporarily added; TODO: remove when scraper is integrated.
 
 [tool.ruff.lint]
 select = [
@@ -68,6 +72,7 @@ select = [
     "W",
     "C90",
     "I",
+    "D",
     "N",
     "UP",
     "YTT",
@@ -129,16 +134,24 @@ ignore = [
     "FBT001",
     "COM812",
     "ANN003",
+    "D105", # Docstrings on magic methods rarely add anything
+    "D107", # __init__ is documented in the class docstring
 ]
 # The fixes in extend-unsafe-fixes will require
 # provide the `--unsafe-fixes` flag when fixing.
 extend-unsafe-fixes = ["UP038", ]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
 
 [tool.ruff.lint.isort]
 force-single-line = false
 
 [tool.ruff.lint.per-file-ignores]
 "test*.py" = ["SLF001", "PLR2004", "FBT003", "PT009", "S106", "PT027", "S105"]
+"tests/**" = ["D"]
+# TODO: add the missing docstrings to the Research API code.
+"src/tiktok_metadata_kit/research_api/**" = ["D"]
 
 # ==== pytest ====
 [tool.pytest.ini_options]

@@ -2,6 +2,8 @@ exclude: '^docs/|/migrations/|devcontainer.json'
 default_stages: [pre-commit]
 minimum_pre_commit_version: "3.2.0"
 
+# pre-commit-uv (a dev dependency) builds the hook environments with uv,
+# which finds or downloads this Python version itself.
 default_language_version:
   python: python3.12
 
@@ -21,23 +23,23 @@ repos:
       - id: check-docstring-first
       - id: detect-private-key
 
-  - repo: https://github.com/adamchainz/django-upgrade
-    rev: '1.27.0'
+  # Check the locked runtime dependencies for known vulnerabilities.
+  - repo: local
     hooks:
-      - id: django-upgrade
-        args: ['--target-version', '5.2']
-
-  - repo: https://github.com/pypa/pip-audit
-    rev: v2.10.0
-    hooks:
-      -   id: pip-audit
-          stages: [pre-push]
-          files: ^requirements/.*\.txt$
-          args: ["-r", "requirements/base.txt", "-r", "requirements/production.txt"]
+      - id: pip-audit
+        name: pip-audit (locked dependencies)
+        stages: [pre-push]
+        language: system
+        files: ^(uv\.lock|pyproject\.toml)$
+        pass_filenames: false
+        entry: >-
+          bash -c 'uv export --frozen --no-dev --no-emit-project
+          --format requirements-txt --quiet
+          | uv run --frozen pip-audit --require-hashes --disable-pip -r /dev/stdin'
 
   # Run the Ruff linter.
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.12.10
+    rev: v0.15.17  # keep in step with ruff in pyproject.toml
     hooks:
       # Linter
       - id: ruff-check
@@ -48,5 +50,5 @@ repos:
 # sets up .pre-commit-ci.yaml to ensure pre-commit dependencies stay up to date
 ci:
   autoupdate_schedule: weekly
-  skip: []
+  skip: [pip-audit]  # needs uv and network; runs locally on push
   submodules: false

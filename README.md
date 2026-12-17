@@ -12,7 +12,8 @@ A Python library for TikTok metadata collection, with support for web scraping a
 
 ### Install
 
-The base install gives you the Research API client:
+The install includes the Research API client, the scraper and the
+command-line tool `tiktok-kit`:
 
 ```bash
 pip install tiktok-metadata-kit
@@ -65,7 +66,156 @@ full API surface, including raw queries and resume-from-checkpoint via
 
 ### Use the scraper
 
-> This is currently work in progress and not yet included in the package.
+The scraper reads public videos from tiktok.com, without an account or API
+access: their information, their caption (transcript) and their media files.
+
+```python
+from tiktok_metadata_kit.scraper import TikTokScraper
+
+with TikTokScraper() as scraper:
+    # An ID or a link both work.
+    video = scraper.get_video("https://www.tiktok.com/@user/video/7470493179767344430")
+
+    print(video.description)
+    print(video.author.username, video.created_at, video.duration)
+    print(video.stats.views, video.stats.likes, video.stats.comments)
+
+    # The caption in the language spoken in the video, if TikTok has one.
+    if video.has_caption:
+        caption = scraper.get_caption(video)
+        print(caption.text)
+
+    # Save the video as downloads/<id>.mp4 (a slideshow as downloads/<id>/).
+    saved = scraper.download_media(video, "downloads")
+    print(saved.paths)
+```
+
+Everything TikTok sent about the video is kept in `video.raw`, for fields
+that have no attribute of their own. `video.scraped_at` says when the page
+was loaded, i.e. when the `stats` were taken, and `video.to_dict()` gives
+all fields as a dictionary ready to save as JSON.
+
+**Many videos.** `get_videos` handles a list and doesn't stop on a single
+problem. Each result says whether it worked:
+
+```python
+for result in scraper.get_videos(["7470493179767344430", "https://www.tiktok.com/@user/video/..."]):
+    if result.ok:
+        print(result.video.description)
+    else:
+        print(result.input, result.status, result.error)
+```
+
+`status` is `"ok"`, `"unavailable"` (deleted, private, ...) or `"failed"`
+(anything else). `get_videos` stops early only when going on is pointless,
+with a `StoppedError`: when TikTok keeps refusing it (`TooManyBlocksError`)
+or after five videos in a row failed (`TooManyFailuresError`).
+
+**Errors.** `get_video` raises an error instead. All of them can be caught
+with `ScraperError`. A `StoppedError` means the scraper gave up on the whole
+run, not on one video; its cause is the last request's error:
+
+| Error                   | Meaning                                                                                                                                              |
+|-------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `InvalidVideoError`     | Not a video ID or link. Short links (`vm.tiktok.com/...`) don't work: open them and copy the full link                                               |
+| `VideoUnavailableError` | TikTok won't show the video. `reason` is `"not_found"`, `"private"`, `"unavailable"` or `"unknown"`; `status_code` and `status_msg` are TikTok's own |
+| `BlockedError`          | TikTok refused a download, or a page while pausing is turned off                                                                                     |
+| `RequestError`          | TikTok could not be reached; try again later                                                                                                         |
+| `PageStructureError`    | The page didn't contain the video's data. If this happens for every video, TikTok changed its pages                                                  |
+| `MediaError`            | A media file is not offered, too large or empty                                                                                                      |
+| `TooManyBlocksError`    | A `StoppedError`: TikTok kept refusing to serve the scraper, also after pausing. Wait an hour or more                                                |
+| `TooManyFailuresError`  | A `StoppedError`: `get_videos` gave up after several videos in a row failed                                                                          |
+
+**Pace.** The scraper waits about one second between videos (±30%, so
+requests are not perfectly regular). Change it with
+`TikTokScraper(delay=2.0)`. Requesting many videos quickly makes TikTok
+refuse requests sooner.
+
+**Retries and pauses.** A request that fails because of network trouble or a
+server error is tried again twice, after 2 and 4 seconds. When TikTok refuses
+to serve the scraper, it gets fresh cookies and pauses before trying again:
+1 minute, then 2, then 4. If TikTok still refuses, it gives up with
+`TooManyBlocksError`. Pauses are reported through Python's `logging`. To change
+these rules, pass a `RetryPolicy`:
+
+```python
+from tiktok_metadata_kit.scraper import RetryPolicy, TikTokScraper
+
+scraper = TikTokScraper(retry=RetryPolicy(cooldown=120, max_cooldowns=5))
+```
+
+`RetryPolicy(max_cooldowns=0)` turns pausing off: the first refusal raises
+`BlockedError`, for programs that pause on their own.
+
+**Media.** Videos are saved without TikTok's watermark by default; pass
+`watermark=True` for TikTok's own download file. `scraper.list_media(video)`
+lists every file TikTok offers (qualities, codecs), and
+`download_media(video, folder, source=...)` saves a specific one. Download
+soon after getting the video: the links expire, and they only work with the
+scraper that loaded the video.
+
+With `metadata=True`, `download_media` also saves the video's information as
+`<id>.json` next to its media (inside the folder for a slideshow): all
+fields, TikTok's complete data and which file came from where. The files
+then stay self-explanatory wherever they are copied.
+
+**Save the information to a file.** The function `save_metadata` writes the
+information about videos, or about the results of `get_videos`, to a file.
+It saves no media files; `download_media` does that. The file's name decides
+the format:
+
+```python
+from tiktok_metadata_kit.scraper import TikTokScraper, save_metadata
+
+with TikTokScraper() as scraper:
+    save_metadata(scraper.get_videos(links), "videos.jsonl")
+```
+
+| Ending      | Format                                                                 |
+|-------------|------------------------------------------------------------------------|
+| `.csv`      | A spreadsheet: one row per video with the most useful fields           |
+| `.jsonl`    | JSON Lines: one line per video, including TikTok's complete data       |
+| `.jsonl.gz` | The same, compressed; recommended for many videos                      |
+
+Every input gets a row or line, including the ones that didn't work, with
+their status and error. Each video is written as soon as it arrives, so an
+interrupted run keeps everything so far. To handle each result along the
+way, use `MetadataWriter`:
+
+```python
+from tiktok_metadata_kit.scraper import MetadataWriter
+
+with MetadataWriter("videos.csv") as writer:
+    for result in scraper.get_videos(links):
+        writer.write(result)
+        if result.ok:
+            scraper.download_media(result.video, "downloads")
+```
+
+### Use the command-line tool
+
+Installing the package adds the command `tiktok-kit`.
+
+Save information about videos to a spreadsheet (`.csv`) or, with all raw
+data, to JSON Lines (`.jsonl`, or compressed `.jsonl.gz`):
+
+```bash
+tiktok-kit videos https://www.tiktok.com/@user/video/7470493179767344430 --output videos.csv
+```
+
+Download videos and slideshows, with their captions and an `<id>.json` file
+with each video's information:
+
+```bash
+tiktok-kit download --file links.txt --folder downloads --captions --metadata
+```
+
+`--file` takes a text file with one ID or link per line, or a CSV file with a
+column of links. `tiktok-kit download` also writes `report.csv` to the folder,
+listing what was saved for each video. The tool pauses when TikTok refuses
+it, and stops if TikTok keeps refusing or five videos in a row fail; run it
+again later with the remaining videos.
+`tiktok-kit --help` lists all options.
 
 
 ## Development
@@ -74,8 +224,13 @@ full API surface, including raw queries and resume-from-checkpoint via
 
 | Tool          | Version         | Notes                                               |
 |---------------|-----------------|-----------------------------------------------------|
-| Python        | 3.12            | Required; use pyenv or a system package             |
+| uv            | recent          | Installs Python 3.12 and all dependencies           |
 | Git           | any             | Pre-commit hooks are used                           |
+
+Install uv as described in its
+[installation guide](https://docs.astral.sh/uv/getting-started/installation/).
+You don't need to install Python yourself: uv downloads the version given in
+`.python-version` if it's missing.
 
 ### Initial Setup
 
@@ -86,26 +241,38 @@ git clone https://github.com/Nico-AP/tiktok-metadata-kit
 cd tiktok-metadata-kit
 ```
 
-#### 2. Create and activate a virtual environment
+#### 2. Install the dependencies
 
 ```bash
-python -m venv venv
-source venv/bin/activate        # macOS / Linux
-venv\Scripts\activate           # Windows
+uv sync
 ```
 
-#### 3. Install Python dependencies
+This creates `.venv/` with Python 3.12, the package itself (editable) and the
+development tools, in exactly the versions pinned in `uv.lock`. Run it again
+after pulling changes. Prefix commands with `uv run` to use the environment
+without activating it, as below.
+
+#### 3. Install the pre-commit hooks
 
 ```bash
-pip install -r requirements/base.txt
-pip install -r requirements/dev.txt
+uv run pre-commit install
+uv run pre-commit install --hook-type pre-push
 ```
 
-#### 4. Install pre-commit hooks
+The second line adds the `pip-audit` check, which runs on `git push`. The
+hooks' own environments are built with uv (through `pre-commit-uv`), so no
+separate Python installation is needed.
+
+#### Updating dependencies
 
 ```bash
-pre-commit install
+uv add "httpx>=0.29"                # a runtime dependency
+uv add --dev "pytest>=9.2"          # a development tool
+uv lock --upgrade-package ruff      # a newer version within the bounds
 ```
+
+Commit `pyproject.toml` and `uv.lock` together. When upgrading ruff, also
+update its `rev` in `.pre-commit-config.yaml`.
 
 ### Testing
 
@@ -116,21 +283,21 @@ They are not packaged into the distribution.
 Run the full suite:
 
 ```bash
-pytest
+uv run pytest
 ```
 
 Run a single subpackage or file:
 
 ```bash
-pytest tests/research_api/
-pytest tests/research_api/test_retry.py -v
+uv run pytest tests/research_api/
+uv run pytest tests/research_api/test_retry.py -v
 ```
 
 Coverage:
 
 ```bash
-coverage run -m pytest
-coverage report
+uv run coverage run -m pytest
+uv run coverage report
 ```
 
 #### How HTTP is mocked
@@ -140,6 +307,11 @@ can inject an `httpx.MockTransport` and drive the client without network
 access or real credentials. The `MockHandler` helper in
 `tests/research_api/conftest.py` records each request and returns programmed
 responses in FIFO order — see existing tests for usage patterns.
+
+The scraper tests use the same mechanism: `TikTokScraper(transport=...)`
+takes an `httpx.MockTransport`, and `FakeTikTok` in
+`tests/scraper/conftest.py` serves fake pages and files per URL. Nothing
+contacts tiktok.com.
 
 No live API credentials are needed to run the suite.
 
@@ -153,7 +325,7 @@ fast and credential-free.
 Run them explicitly:
 
 ```bash
-pytest -m integration
+uv run pytest -m integration
 ```
 
 They will skip (not fail) unless these env vars are set:
@@ -170,7 +342,7 @@ They will skip (not fail) unless these env vars are set:
 ```bash
 TIKTOK_RESEARCH_API_KEY=your-key \
 TIKTOK_RESEARCH_API_SECRET=your-secret \
-pytest -m integration
+uv run pytest -m integration
 ```
 
 **Inline, for a single invocation** (Windows PowerShell):
@@ -178,7 +350,7 @@ pytest -m integration
 ```powershell
 $env:TIKTOK_RESEARCH_API_KEY = "your-key"
 $env:TIKTOK_RESEARCH_API_SECRET = "your-secret"
-pytest -m integration
+uv run pytest -m integration
 ```
 
 **Persistent for the current shell session** (bash / zsh):
@@ -205,7 +377,13 @@ TIKTOK_RESEARCH_API_KEY=your-key
 TIKTOK_RESEARCH_API_SECRET=your-secret
 ```
 
-Load it before running pytest:
+Let uv load it for the run:
+
+```bash
+uv run --env-file .env pytest -m integration
+```
+
+Or load it into the shell before running pytest:
 
 ```bash
 set -a; source .env; set +a    # bash / zsh
