@@ -412,8 +412,9 @@ favor `max_count=1` style probes for shape assertions.
 | `main`  | Stable. Only ever advances when cutting a release. Each commit on `main` corresponds to a tagged version on PyPI. |
 | `dev`   | Integration branch. Day-to-day work lands here via feature-branch PRs.                                            |
 
-Feature branches → PR → merge to `dev`. When ready to release: PR `dev` → `main`,
-tag, release.
+Feature branches → PR → squash merge to `dev`. When ready to release: PR `dev` →
+`main` as a regular merge (no squash), so `dev` and `main` stay in step; tag the
+merge commit, release. `git log --first-parent main` lists one commit per release.
 
 ### Workflows
 
