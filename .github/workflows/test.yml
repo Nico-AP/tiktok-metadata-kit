@@ -15,22 +15,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+      # uv installs the Python version from .python-version.
+      - uses: astral-sh/setup-uv@v6
         with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: requirements/*.txt
+          enable-cache: true
 
       - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements/base.txt -r requirements/dev.txt
-          pip install -e .
+        run: uv sync --locked
 
       - name: Lint (ruff)
-        run: ruff check .
+        run: uv run ruff check .
 
       - name: Run tests with coverage
         run: |
-          coverage run -m pytest
-          coverage report
+          uv run coverage run -m pytest
+          uv run coverage report

@@ -226,3 +226,4 @@ __marimo__/
 
 # Misc exclusions for local files
 DEL_*
+.DS_Store
