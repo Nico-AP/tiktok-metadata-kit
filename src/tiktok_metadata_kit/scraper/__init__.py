@@ -16,6 +16,9 @@ What you get back:
   :class:`MediaSource` for the files TikTok offers
 * :class:`VideoResult`, one per video, from :meth:`TikTokScraper.get_videos`
 
+The function :func:`save_metadata` and :class:`MetadataWriter` save the
+information about videos (not their media) to a CSV or JSON Lines file.
+
 :class:`RetryPolicy` sets when the scraper tries again, pauses or gives up.
 Errors all derive from :class:`ScraperError`.
 """
@@ -32,6 +35,7 @@ from .exceptions import (
     TooManyFailuresError,
     VideoUnavailableError,
 )
+from .export import MetadataWriter, save_metadata
 from .models import (
     Author,
     Caption,
@@ -54,6 +58,7 @@ __all__ = [
     "InvalidVideoError",
     "MediaError",
     "MediaSource",
+    "MetadataWriter",
     "Music",
     "PageStructureError",
     "RequestError",
@@ -70,4 +75,5 @@ __all__ = [
     "VideoStats",
     "VideoUnavailableError",
     "parse_video_id",
+    "save_metadata",
 ]

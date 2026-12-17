@@ -91,7 +91,9 @@ with TikTokScraper() as scraper:
 ```
 
 Everything TikTok sent about the video is kept in `video.raw`, for fields
-that have no attribute of their own.
+that have no attribute of their own. `video.scraped_at` says when the page
+was loaded, i.e. when the `stats` were taken, and `video.to_dict()` gives
+all fields as a dictionary ready to save as JSON.
 
 **Many videos.** `get_videos` handles a list and doesn't stop on a single
 problem. Each result says whether it worked:
@@ -152,21 +154,60 @@ lists every file TikTok offers (qualities, codecs), and
 soon after getting the video: the links expire, and they only work with the
 scraper that loaded the video.
 
+With `metadata=True`, `download_media` also saves the video's information as
+`<id>.json` next to its media (inside the folder for a slideshow): all
+fields, TikTok's complete data and which file came from where. The files
+then stay self-explanatory wherever they are copied.
+
+**Save the information to a file.** The function `save_metadata` writes the
+information about videos, or about the results of `get_videos`, to a file.
+It saves no media files; `download_media` does that. The file's name decides
+the format:
+
+```python
+from tiktok_metadata_kit.scraper import TikTokScraper, save_metadata
+
+with TikTokScraper() as scraper:
+    save_metadata(scraper.get_videos(links), "videos.jsonl")
+```
+
+| Ending      | Format                                                                 |
+|-------------|------------------------------------------------------------------------|
+| `.csv`      | A spreadsheet: one row per video with the most useful fields           |
+| `.jsonl`    | JSON Lines: one line per video, including TikTok's complete data       |
+| `.jsonl.gz` | The same, compressed; recommended for many videos                      |
+
+Every input gets a row or line, including the ones that didn't work, with
+their status and error. Each video is written as soon as it arrives, so an
+interrupted run keeps everything so far. To handle each result along the
+way, use `MetadataWriter`:
+
+```python
+from tiktok_metadata_kit.scraper import MetadataWriter
+
+with MetadataWriter("videos.csv") as writer:
+    for result in scraper.get_videos(links):
+        writer.write(result)
+        if result.ok:
+            scraper.download_media(result.video, "downloads")
+```
+
 ### Use the command-line tool
 
 Installing the package adds the command `tiktok-kit`.
 
 Save information about videos to a spreadsheet (`.csv`) or, with all raw
-data, to JSON Lines (`.jsonl`):
+data, to JSON Lines (`.jsonl`, or compressed `.jsonl.gz`):
 
 ```bash
 tiktok-kit videos https://www.tiktok.com/@user/video/7470493179767344430 --output videos.csv
 ```
 
-Download videos and slideshows, with their captions:
+Download videos and slideshows, with their captions and an `<id>.json` file
+with each video's information:
 
 ```bash
-tiktok-kit download --file links.txt --folder downloads --captions
+tiktok-kit download --file links.txt --folder downloads --captions --metadata
 ```
 
 `--file` takes a text file with one ID or link per line, or a CSV file with a

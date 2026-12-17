@@ -1,6 +1,6 @@
 """What the scraper returns: videos, captions and downloaded media."""
 
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
@@ -19,6 +19,10 @@ def _int(value: Any) -> int | None:  # noqa: ANN401
 
 def _text(value: Any) -> str:  # noqa: ANN401
     return value if isinstance(value, str) else ""
+
+
+def _iso(moment: datetime | None) -> str | None:
+    return moment.isoformat() if moment else None
 
 
 @dataclass(frozen=True)
@@ -145,6 +149,8 @@ class Video:
         location: Country code of where the video was posted, e.g. ``"DE"``.
         has_caption: True if TikTok has a caption (transcript) in the spoken
             language; get it with :meth:`TikTokScraper.get_caption`.
+        scraped_at: When the page was loaded (UTC); the ``stats`` are from
+            that moment.
         raw: The complete video data from the page (TikTok's ``itemStruct``).
     """
 
@@ -162,11 +168,19 @@ class Video:
     language: str
     location: str
     has_caption: bool
+    scraped_at: datetime
     raw: dict[str, Any] = field(repr=False)
 
     @classmethod
-    def from_raw(cls, item: dict[str, Any]) -> "Video":
-        """Build a :class:`Video` from TikTok's video data (``itemStruct``)."""
+    def from_raw(
+        cls, item: dict[str, Any], scraped_at: datetime | None = None
+    ) -> "Video":
+        """Build a :class:`Video` from TikTok's video data (``itemStruct``).
+
+        Args:
+            item: TikTok's video data from the page.
+            scraped_at: When the page was loaded; now if not given.
+        """
         video_id = str(item.get("id") or "")
         if not video_id:
             msg = "The video data has no ID."
@@ -196,8 +210,41 @@ class Video:
             language=_text(item.get("textLanguage")),
             location=_text(item.get("locationCreated")),
             has_caption=find_original_caption(item) is not None,
+            scraped_at=scraped_at or datetime.now(tz=UTC),
             raw=item,
         )
+
+    def to_dict(self, *, include_raw: bool = False) -> dict[str, Any]:
+        """The video's fields as a dictionary that can be saved as JSON.
+
+        Times are written as ISO 8601 text, e.g.
+        ``"2026-12-17T09:30:00+00:00"``; ``author``, ``music`` and ``stats``
+        are nested dictionaries.
+
+        Args:
+            include_raw: Also include TikTok's complete video data as
+                ``"raw"``, which makes the dictionary much larger.
+        """
+        data: dict[str, Any] = {
+            "id": self.id,
+            "url": self.url,
+            "description": self.description,
+            "created_at": _iso(self.created_at),
+            "duration": self.duration,
+            "author": asdict(self.author),
+            "music": asdict(self.music),
+            "hashtags": list(self.hashtags),
+            "stats": asdict(self.stats),
+            "is_slideshow": self.is_slideshow,
+            "is_ad": self.is_ad,
+            "language": self.language,
+            "location": self.location,
+            "has_caption": self.has_caption,
+            "scraped_at": _iso(self.scraped_at),
+        }
+        if include_raw:
+            data["raw"] = self.raw
+        return data
 
 
 @dataclass(frozen=True)
@@ -282,21 +329,27 @@ class SavedMedia:
     Attributes:
         video_id: The video ID.
         is_slideshow: True if the files are a slideshow's images and audio.
-        files: The saved files, in order.
+        files: The saved media files, in order.
+        metadata_file: The video's data saved as JSON, if requested with
+            ``metadata=True``.
     """
 
     video_id: str
     is_slideshow: bool
     files: list[SavedFile]
+    metadata_file: Path | None = None
 
     @property
     def paths(self) -> list[Path]:
-        """The paths of all saved files."""
-        return [saved.path for saved in self.files]
+        """The paths of all saved files, the metadata file last."""
+        paths = [saved.path for saved in self.files]
+        if self.metadata_file is not None:
+            paths.append(self.metadata_file)
+        return paths
 
     @property
     def size_bytes(self) -> int:
-        """Total size of all saved files."""
+        """Total size of the saved media files, without the metadata file."""
         return sum(saved.size_bytes for saved in self.files)
 
 

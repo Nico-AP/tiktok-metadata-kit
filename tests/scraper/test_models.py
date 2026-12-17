@@ -1,5 +1,6 @@
 """Turning TikTok's data into videos, captions and errors."""
 
+import json
 from datetime import UTC, datetime
 
 import pytest
@@ -97,3 +98,30 @@ def test_unavailable_reasons(code: int, reason: str) -> None:
     assert error.reason == reason
     assert str(code) in str(error)
     assert "message" in str(error)
+
+
+def test_video_records_when_it_was_scraped() -> None:
+    moment = datetime(2026, 12, 17, 9, 30, tzinfo=UTC)
+    assert Video.from_raw(make_item(), scraped_at=moment).scraped_at == moment
+    before = datetime.now(tz=UTC)
+    assert Video.from_raw(make_item()).scraped_at >= before
+
+
+def test_video_to_dict() -> None:
+    moment = datetime(2026, 12, 17, 9, 30, tzinfo=UTC)
+    data = Video.from_raw(make_item(), scraped_at=moment).to_dict()
+
+    assert data["id"] == VIDEO_ID
+    assert data["created_at"] == "2025-02-12T11:29:16+00:00"
+    assert data["scraped_at"] == "2026-12-17T09:30:00+00:00"
+    assert data["author"]["username"] == "someone"
+    assert data["music"]["is_original"] is True
+    assert data["stats"]["views"] == 1234
+    assert data["hashtags"] == ["world"]
+    assert "raw" not in data
+    assert json.loads(json.dumps(data)) == data
+
+
+def test_video_to_dict_with_raw() -> None:
+    item = make_item()
+    assert Video.from_raw(item).to_dict(include_raw=True)["raw"] == item

@@ -1,5 +1,6 @@
 """The scraper against a fake TikTok."""
 
+import json
 import logging
 from pathlib import Path
 
@@ -615,3 +616,71 @@ def test_caption_is_retried_after_a_server_error(
     caption = scraper.get_caption(scraper.get_video(VIDEO_ID))
     assert caption is not None
     assert sleeps == [2.0]
+
+
+def test_download_with_metadata(
+    scraper: TikTokScraper,
+    tiktok: FakeTikTok,
+    tmp_path: Path,
+) -> None:
+    tiktok.page(VIDEO_ID, video_page(make_item()))
+    tiktok.file(PLAY_URL, b"video-bytes", "video/mp4")
+
+    saved = scraper.download_media(scraper.get_video(VIDEO_ID), tmp_path, metadata=True)
+
+    metadata_file = tmp_path / f"{VIDEO_ID}.json"
+    assert saved.metadata_file == metadata_file
+    assert saved.paths == [tmp_path / f"{VIDEO_ID}.mp4", metadata_file]
+    assert saved.size_bytes == len(b"video-bytes")
+    data = json.loads(metadata_file.read_text(encoding="utf-8"))
+    assert data["id"] == VIDEO_ID
+    assert data["raw"]["id"] == VIDEO_ID
+    assert data["files"] == [
+        {
+            "name": f"{VIDEO_ID}.mp4",
+            "kind": "video",
+            "size_bytes": 11,
+            "source": "play",
+            "codec": "h264",
+            "width": 576,
+            "height": 1024,
+            "watermarked": False,
+        },
+    ]
+    assert sorted(p.name for p in tmp_path.iterdir()) == [
+        f"{VIDEO_ID}.json",
+        f"{VIDEO_ID}.mp4",
+    ]
+
+
+def test_slideshow_metadata_goes_into_its_folder(
+    scraper: TikTokScraper,
+    tiktok: FakeTikTok,
+    tmp_path: Path,
+) -> None:
+    tiktok.page(VIDEO_ID, video_page(make_slideshow()))
+    tiktok.file("https://p16.tiktokcdn.example/1.jpeg", b"one", "image/jpeg")
+    tiktok.file("https://p16.tiktokcdn.example/2.webp", b"two", "image/webp")
+    tiktok.file("https://sf16.tiktokcdn.example/music.mp3", b"tune", "audio/mpeg")
+
+    saved = scraper.download_media(scraper.get_video(VIDEO_ID), tmp_path, metadata=True)
+
+    assert saved.metadata_file == tmp_path / VIDEO_ID / f"{VIDEO_ID}.json"
+    data = json.loads(saved.metadata_file.read_text(encoding="utf-8"))
+    assert [entry["name"] for entry in data["files"]] == [
+        f"{VIDEO_ID}_01.jpg",
+        f"{VIDEO_ID}_02.webp",
+        f"{VIDEO_ID}_audio.mp3",
+    ]
+
+
+def test_no_metadata_file_when_the_media_fails(
+    scraper: TikTokScraper,
+    tiktok: FakeTikTok,
+    tmp_path: Path,
+) -> None:
+    tiktok.page(VIDEO_ID, video_page(make_item()))
+    tiktok.answer(PLAY_URL, (410, "", {}))
+    with pytest.raises(RequestError):
+        scraper.download_media(scraper.get_video(VIDEO_ID), tmp_path, metadata=True)
+    assert list(tmp_path.iterdir()) == []

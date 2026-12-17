@@ -1,5 +1,6 @@
 """The scraper: get videos, captions and media from tiktok.com."""
 
+import json
 import logging
 import random
 import time
@@ -253,7 +254,7 @@ class TikTokScraper:
             return media.slideshow_sources(video.raw)
         return media.video_sources(video.raw)
 
-    def download_media(
+    def download_media(  # noqa: PLR0913 (options are keyword-only, with defaults)
         self,
         video: Video,
         folder: str | Path,
@@ -261,6 +262,7 @@ class TikTokScraper:
         watermark: bool = False,
         source: MediaSource | None = None,
         max_bytes: int | None = None,
+        metadata: bool = False,
     ) -> SavedMedia:
         """Save a video's media files in a folder.
 
@@ -284,6 +286,10 @@ class TikTokScraper:
             source: A specific stream from ``list_media(video)`` to save
                 instead of the automatic choice. Videos only.
             max_bytes: Give up on any file larger than this.
+            metadata: Also save the video's data as ``<video id>.json``
+                next to the media (inside the folder for a slideshow): its
+                fields, the saved files and TikTok's complete video data.
+                Written last, so it only exists if all media was saved.
 
         Returns:
             What was saved: the paths, sizes and which of TikTok's offers
@@ -312,12 +318,20 @@ class TikTokScraper:
         target = Path(folder)
         target.mkdir(parents=True, exist_ok=True)
         if video.is_slideshow:
-            files = self._save_slideshow(video, target / video.id, max_bytes)
+            target /= video.id
+            files = self._save_slideshow(video, target, max_bytes)
         else:
             chosen = source or media.choose_video_source(streams, watermark=watermark)
             files = [self._save(chosen, video, target / video.id, max_bytes)]
+
+        metadata_file = None
+        if metadata:
+            metadata_file = _write_metadata(video, files, target / f"{video.id}.json")
         return SavedMedia(
-            video_id=video.id, is_slideshow=video.is_slideshow, files=files
+            video_id=video.id,
+            is_slideshow=video.is_slideshow,
+            files=files,
+            metadata_file=metadata_file,
         )
 
     def _save_slideshow(
@@ -444,3 +458,27 @@ def _duration(seconds: float) -> str:
     if seconds >= 60:  # noqa: PLR2004
         return f"{seconds / 60:g} min"
     return f"{seconds:g} s"
+
+
+def _write_metadata(video: Video, files: list[SavedFile], path: Path) -> Path:
+    """Save the video's data and its saved files as JSON at ``path``."""
+    data = video.to_dict(include_raw=True)
+    data["files"] = [
+        {
+            "name": saved.path.name,
+            "kind": saved.kind,
+            "size_bytes": saved.size_bytes,
+            "source": saved.source.name,
+            "codec": saved.source.codec,
+            "width": saved.source.width,
+            "height": saved.source.height,
+            "watermarked": saved.source.watermarked,
+        }
+        for saved in files
+    ]
+    partial = path.with_name(path.name + ".part")
+    partial.write_text(
+        json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    partial.replace(path)
+    return path

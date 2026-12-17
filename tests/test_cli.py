@@ -1,6 +1,7 @@
 """The ``tiktok-kit`` command-line tool, against a fake TikTok."""
 
 import csv
+import gzip
 import json
 from pathlib import Path
 
@@ -95,7 +96,32 @@ def test_videos_to_json_lines(tiktok: FakeTikTok, tmp_path: Path) -> None:
     lines = output.read_text(encoding="utf-8").splitlines()
     record = json.loads(lines[0])
     assert record["status"] == "ok"
-    assert record["raw"]["id"] == VIDEO_ID
+    assert record["caption_file"] == ""
+    assert record["video"]["raw"]["id"] == VIDEO_ID
+
+
+def test_videos_to_compressed_json_lines_with_captions(
+    tiktok: FakeTikTok, tmp_path: Path
+) -> None:
+    tiktok.page(VIDEO_ID, video_page(with_caption(make_item())))
+    tiktok.answer(CAPTION_URL, (200, "WEBVTT\n", {}))
+    output = tmp_path / "videos.jsonl.gz"
+
+    assert cli.main(["videos", VIDEO_ID, "-o", str(output), "--captions"]) == 0
+
+    with gzip.open(output, "rt", encoding="utf-8") as handle:
+        record = json.loads(handle.readline())
+    assert record["video"]["id"] == VIDEO_ID
+    assert (tmp_path / "videos_captions" / f"{VIDEO_ID}.vtt").is_file()
+
+
+def test_videos_rejects_unknown_file_type(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(SystemExit) as caught:
+        cli.main(["videos", VIDEO_ID, "-o", "videos.json"])
+    assert caught.value.code == 2
+    assert ".jsonl" in capsys.readouterr().err
 
 
 def test_download(tiktok: FakeTikTok, tmp_path: Path) -> None:
@@ -112,6 +138,20 @@ def test_download(tiktok: FakeTikTok, tmp_path: Path) -> None:
     assert [row["status"] for row in rows] == ["ok", "unavailable"]
     assert rows[0]["source"] == "play"
     assert rows[0]["size_bytes"] == "5"
+    assert rows[1]["unavailable_reason"] == "not_found (10204)"
+    assert not (folder / f"{VIDEO_ID}.json").exists()
+
+
+def test_download_with_metadata(tiktok: FakeTikTok, tmp_path: Path) -> None:
+    tiktok.page(VIDEO_ID, video_page(make_item()))
+    tiktok.file(PLAY_URL, b"video", "video/mp4")
+
+    code = cli.main(["download", VIDEO_ID, "--folder", str(tmp_path), "--metadata"])
+
+    assert code == 0
+    data = json.loads((tmp_path / f"{VIDEO_ID}.json").read_text(encoding="utf-8"))
+    assert data["id"] == VIDEO_ID
+    assert f"{VIDEO_ID}.json" in read_csv(tmp_path / "report.csv")[0]["files"]
 
 
 def test_download_failure_is_reported(tiktok: FakeTikTok, tmp_path: Path) -> None:
