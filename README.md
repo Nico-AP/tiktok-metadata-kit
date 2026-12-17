@@ -183,8 +183,13 @@ again later with the remaining videos.
 
 | Tool          | Version         | Notes                                               |
 |---------------|-----------------|-----------------------------------------------------|
-| Python        | 3.12            | Required; use pyenv or a system package             |
+| uv            | recent          | Installs Python 3.12 and all dependencies           |
 | Git           | any             | Pre-commit hooks are used                           |
+
+Install uv as described in its
+[installation guide](https://docs.astral.sh/uv/getting-started/installation/).
+You don't need to install Python yourself: uv downloads the version given in
+`.python-version` if it's missing.
 
 ### Initial Setup
 
@@ -195,26 +200,38 @@ git clone https://github.com/Nico-AP/tiktok-metadata-kit
 cd tiktok-metadata-kit
 ```
 
-#### 2. Create and activate a virtual environment
+#### 2. Install the dependencies
 
 ```bash
-python -m venv venv
-source venv/bin/activate        # macOS / Linux
-venv\Scripts\activate           # Windows
+uv sync
 ```
 
-#### 3. Install Python dependencies
+This creates `.venv/` with Python 3.12, the package itself (editable) and the
+development tools, in exactly the versions pinned in `uv.lock`. Run it again
+after pulling changes. Prefix commands with `uv run` to use the environment
+without activating it, as below.
+
+#### 3. Install the pre-commit hooks
 
 ```bash
-pip install -r requirements/base.txt
-pip install -r requirements/dev.txt
+uv run pre-commit install
+uv run pre-commit install --hook-type pre-push
 ```
 
-#### 4. Install pre-commit hooks
+The second line adds the `pip-audit` check, which runs on `git push`. The
+hooks' own environments are built with uv (through `pre-commit-uv`), so no
+separate Python installation is needed.
+
+#### Updating dependencies
 
 ```bash
-pre-commit install
+uv add "httpx>=0.29"                # a runtime dependency
+uv add --dev "pytest>=9.2"          # a development tool
+uv lock --upgrade-package ruff      # a newer version within the bounds
 ```
+
+Commit `pyproject.toml` and `uv.lock` together. When upgrading ruff, also
+update its `rev` in `.pre-commit-config.yaml`.
 
 ### Testing
 
@@ -225,21 +242,21 @@ They are not packaged into the distribution.
 Run the full suite:
 
 ```bash
-pytest
+uv run pytest
 ```
 
 Run a single subpackage or file:
 
 ```bash
-pytest tests/research_api/
-pytest tests/research_api/test_retry.py -v
+uv run pytest tests/research_api/
+uv run pytest tests/research_api/test_retry.py -v
 ```
 
 Coverage:
 
 ```bash
-coverage run -m pytest
-coverage report
+uv run coverage run -m pytest
+uv run coverage report
 ```
 
 #### How HTTP is mocked
@@ -267,7 +284,7 @@ fast and credential-free.
 Run them explicitly:
 
 ```bash
-pytest -m integration
+uv run pytest -m integration
 ```
 
 They will skip (not fail) unless these env vars are set:
@@ -284,7 +301,7 @@ They will skip (not fail) unless these env vars are set:
 ```bash
 TIKTOK_RESEARCH_API_KEY=your-key \
 TIKTOK_RESEARCH_API_SECRET=your-secret \
-pytest -m integration
+uv run pytest -m integration
 ```
 
 **Inline, for a single invocation** (Windows PowerShell):
@@ -292,7 +309,7 @@ pytest -m integration
 ```powershell
 $env:TIKTOK_RESEARCH_API_KEY = "your-key"
 $env:TIKTOK_RESEARCH_API_SECRET = "your-secret"
-pytest -m integration
+uv run pytest -m integration
 ```
 
 **Persistent for the current shell session** (bash / zsh):
@@ -319,7 +336,13 @@ TIKTOK_RESEARCH_API_KEY=your-key
 TIKTOK_RESEARCH_API_SECRET=your-secret
 ```
 
-Load it before running pytest:
+Let uv load it for the run:
+
+```bash
+uv run --env-file .env pytest -m integration
+```
+
+Or load it into the shell before running pytest:
 
 ```bash
 set -a; source .env; set +a    # bash / zsh

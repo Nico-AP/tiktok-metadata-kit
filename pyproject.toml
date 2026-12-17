@@ -43,6 +43,18 @@ dependencies = [
 [project.scripts]
 tiktok-kit = "tiktok_metadata_kit.cli:main"
 
+# Tools for developing the kit; `uv sync` installs them, `uv.lock` pins them.
+[dependency-groups]
+dev = [
+    "coverage>=7.14.1",
+    "mypy>=2.1.0",
+    "pip-audit>=2.10.1",
+    "pre-commit>=4.6.0",
+    "pre-commit-uv>=4.1",  # lets pre-commit build its hook environments with uv
+    "pytest>=9.1.0",
+    "ruff>=0.15.17",
+]
+
 [project.urls]
 Homepage = "https://github.com/Nico-AP/tiktok-metadata-kit"
 Repository = "https://github.com/Nico-AP/tiktok-metadata-kit"
