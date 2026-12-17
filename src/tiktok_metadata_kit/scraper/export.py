@@ -57,6 +57,9 @@ CSV_COLUMNS = (
     "reposts",
     "is_slideshow",
     "is_ad",
+    "is_ai_generated",
+    "diversification_id",
+    "diversification_labels",
     "language",
     "location",
     "has_caption",
@@ -219,6 +222,7 @@ def csv_row(result: VideoResult) -> dict[str, Any]:
         row.update(
             {key: data[key] for key in CSV_COLUMNS if key in data},
             hashtags=", ".join(video.hashtags),
+            diversification_labels=", ".join(video.diversification_labels),
             **{f"author_{key}": value for key, value in data["author"].items()},
             **{f"music_{key}": value for key, value in data["music"].items()},
             **data["stats"],

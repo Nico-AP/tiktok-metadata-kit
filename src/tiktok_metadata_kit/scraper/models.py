@@ -147,6 +147,13 @@ class Video:
         is_slideshow: True for photo posts: images with music instead of a
             video.
         is_ad: True if TikTok marks the video as an ad.
+        is_ai_generated: True if TikTok labels the video as AI-generated
+            (``IsAigc``), whether by the creator or by TikTok.
+        diversification_id: TikTok's content category, ``None`` if TikTok
+            gives none, as for many slideshows.
+        diversification_labels: The category's labels in TikTok's order,
+            from specific to broad, e.g. ``["Movies & TV works",
+            "Entertainment Culture", "Entertainment"]``.
         language: Language of the description as detected by TikTok, e.g.
             ``"de"``.
         location: Country code of where the video was posted, e.g. ``"DE"``.
@@ -168,6 +175,9 @@ class Video:
     stats: VideoStats
     is_slideshow: bool
     is_ad: bool
+    is_ai_generated: bool
+    diversification_id: int | None
+    diversification_labels: list[str]
     language: str
     location: str
     has_caption: bool
@@ -210,6 +220,13 @@ class Video:
             stats=VideoStats.from_raw(item),
             is_slideshow=is_slideshow,
             is_ad=bool(item.get("isAd")),
+            is_ai_generated=bool(item.get("IsAigc")),
+            diversification_id=_int(item.get("diversificationId")),
+            diversification_labels=[
+                label
+                for raw_label in item.get("diversificationLabels") or []
+                if (label := _text(raw_label))
+            ],
             language=_text(item.get("textLanguage")),
             location=_text(item.get("locationCreated")),
             has_caption=find_original_caption(item) is not None,
@@ -240,6 +257,9 @@ class Video:
             "stats": asdict(self.stats),
             "is_slideshow": self.is_slideshow,
             "is_ad": self.is_ad,
+            "is_ai_generated": self.is_ai_generated,
+            "diversification_id": self.diversification_id,
+            "diversification_labels": list(self.diversification_labels),
             "language": self.language,
             "location": self.location,
             "has_caption": self.has_caption,

@@ -45,6 +45,9 @@ def make_item(**overrides: Any) -> dict[str, Any]:  # noqa: ANN401
             "repostCount": "0",
         },
         "isAd": False,
+        "IsAigc": True,
+        "diversificationId": 10045,
+        "diversificationLabels": ["Movies & TV works", "Entertainment"],
         "textLanguage": "en",
         "locationCreated": "DE",
         "video": {

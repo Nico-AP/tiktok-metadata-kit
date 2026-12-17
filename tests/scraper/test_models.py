@@ -41,6 +41,9 @@ def test_video_from_raw() -> None:
     )
     assert video.is_slideshow is False
     assert video.is_ad is False
+    assert video.is_ai_generated is True
+    assert video.diversification_id == 10045
+    assert video.diversification_labels == ["Movies & TV works", "Entertainment"]
     assert video.language == "en"
     assert video.location == "DE"
     assert video.has_caption is False
@@ -107,6 +110,16 @@ def test_video_records_when_it_was_scraped() -> None:
     assert Video.from_raw(make_item()).scraped_at >= before
 
 
+def test_video_without_diversification() -> None:
+    item = make_item(IsAigc=None)
+    del item["diversificationId"], item["diversificationLabels"]
+    video = Video.from_raw(item)
+
+    assert video.is_ai_generated is False
+    assert video.diversification_id is None
+    assert video.diversification_labels == []
+
+
 def test_video_to_dict() -> None:
     moment = datetime(2026, 12, 17, 9, 30, tzinfo=UTC)
     data = Video.from_raw(make_item(), scraped_at=moment).to_dict()
@@ -118,6 +131,9 @@ def test_video_to_dict() -> None:
     assert data["music"]["is_original"] is True
     assert data["stats"]["views"] == 1234
     assert data["hashtags"] == ["world"]
+    assert data["is_ai_generated"] is True
+    assert data["diversification_id"] == 10045
+    assert data["diversification_labels"] == ["Movies & TV works", "Entertainment"]
     assert "raw" not in data
     assert json.loads(json.dumps(data)) == data
 
