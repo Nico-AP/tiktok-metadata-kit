@@ -4,8 +4,8 @@ requires = ["hatchling >= 1.26", "hatch-vcs"]
 build-backend = "hatchling.build"
 
 # Version is derived from the most recent `v*` git tag by hatch-vcs.
-# See https://github.com/ofek/hatch-vcs and the CI / Release section in
-# README.md.
+# See https://github.com/ofek/hatch-vcs and the CI and releases section in
+# CONTRIBUTING.md.
 [tool.hatch.version]
 source = "vcs"
 
@@ -16,11 +16,11 @@ dynamic = ["version"]
 authors = [
   { name="Nico Pfiffner", email="nico-ap@proton.me" },
 ]
-description = "Python library for TikTok metadata collection, with support for web scraping and the TikTok Research API."
+description = "Python library and command-line tool for collecting TikTok video data for research: metadata, captions and video files, via web scraping or the TikTok Research API."
 readme = "README.md"
 requires-python = ">=3.12"
 classifiers = [
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
     "Intended Audience :: Science/Research",
     "Operating System :: OS Independent",
@@ -58,6 +58,7 @@ dev = [
 [project.urls]
 Homepage = "https://github.com/Nico-AP/tiktok-metadata-kit"
 Repository = "https://github.com/Nico-AP/tiktok-metadata-kit"
+Documentation = "https://github.com/Nico-AP/tiktok-metadata-kit/tree/main/docs"
 Issues = "https://github.com/Nico-AP/tiktok-metadata-kit/issues"
 Changelog = "https://github.com/Nico-AP/tiktok-metadata-kit/releases"
 
