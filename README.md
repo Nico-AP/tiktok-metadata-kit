@@ -4,6 +4,7 @@
 [![Python versions](https://img.shields.io/pypi/pyversions/tiktok-metadata-kit.svg)](https://pypi.org/project/tiktok-metadata-kit/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/Nico-AP/tiktok-metadata-kit/blob/main/LICENSE)
 [![Tests](https://github.com/Nico-AP/tiktok-metadata-kit/actions/workflows/test.yml/badge.svg)](https://github.com/Nico-AP/tiktok-metadata-kit/actions/workflows/test.yml)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25388189.svg)](https://doi.org/10.5281/zenodo.25388189)
 
 A Python library and command-line tool for collecting TikTok video data for
 research. Get the metadata TikTok provides for each video, such as its description,
@@ -103,6 +104,28 @@ failed requests on its own.
 
 **More:** the [Research API guide](https://github.com/Nico-AP/tiktok-metadata-kit/blob/main/docs/research-api.md)
 covers custom queries, fields, resuming long runs, user lookups and errors.
+
+## Citation
+
+If you use this package in your research, please cite it:
+
+> Pfiffner, N. TikTok Metadata Kit [Computer software]. Zenodo.
+> https://doi.org/10.5281/zenodo.25388189
+
+```bibtex
+@software{pfiffner_tiktok_metadata_kit,
+  author    = {Pfiffner, Nico},
+  title     = {TikTok Metadata Kit},
+  publisher = {Zenodo},
+  doi       = {10.5281/zenodo.25388189},
+  url       = {https://doi.org/10.5281/zenodo.25388189}
+}
+```
+
+This DOI always points to the latest version. To cite the exact version you
+used, take its own DOI from the
+[Zenodo record](https://doi.org/10.5281/zenodo.25388189). GitHub's "Cite this repository"
+button gives the citation in other formats.
 
 ## Contributing
 
