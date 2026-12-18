@@ -423,6 +423,23 @@ def test_download_video(
     assert sorted(p.name for p in path.parent.iterdir()) == [path.name]
 
 
+def test_download_with_a_non_ascii_username(
+    scraper: TikTokScraper,
+    tiktok: FakeTikTok,
+    tmp_path: Path,
+) -> None:
+    item = make_item()
+    item["author"]["uniqueId"] = "some\u2013one"
+    tiktok.page(VIDEO_ID, video_page(item))
+    tiktok.file(PLAY_URL, b"video-bytes", "video/mp4")
+    video = scraper.get_video(VIDEO_ID)
+
+    scraper.download_media(video, tmp_path / "out")
+
+    referer = tiktok.requests[-1].headers["referer"]
+    assert referer == f"https://www.tiktok.com/@some%E2%80%93one/video/{VIDEO_ID}"
+
+
 def test_download_watermarked(
     scraper: TikTokScraper,
     tiktok: FakeTikTok,

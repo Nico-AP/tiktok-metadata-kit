@@ -3,6 +3,7 @@
 from collections.abc import Iterator
 from pathlib import Path
 from typing import NamedTuple
+from urllib.parse import quote
 
 import httpx
 
@@ -81,7 +82,8 @@ class HttpClient:
         path = path.with_name(path.name + ".part")
         written = 0
         try:
-            headers = {"Referer": referer}
+            # Headers allow only ASCII, but usernames in the link may not be.
+            headers = {"Referer": quote(referer, safe=":/@?=&%")}
             with self._http.stream("GET", url, headers=headers) as response:
                 self._check_status(response, url)
                 content_type = response.headers.get("content-type", "")
