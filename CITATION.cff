@@ -1,0 +1,25 @@
+cff-version: 1.2.0
+message: "If you use this software in your research, please cite it as below."
+type: software
+title: "TikTok Metadata Kit"
+abstract: >-
+  A Python library and command-line tool for collecting TikTok video data
+  for research: the metadata TikTok provides for each video, its caption
+  (transcript) and the video files themselves, via web scraping or the
+  TikTok Research API.
+authors:
+  - family-names: Pfiffner
+    given-names: Nico
+repository-code: "https://github.com/Nico-AP/tiktok-metadata-kit"
+url: "https://pypi.org/project/tiktok-metadata-kit/"
+license: MIT
+keywords:
+  - metadata
+  - scraping
+  - social media
+  - TikTok Research API
+  - social media research
+  - computational social science
+  - web scraping
+  - data collection
+  - video metadata
