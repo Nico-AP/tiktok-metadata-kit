@@ -10,6 +10,7 @@ abstract: >-
 authors:
   - family-names: Pfiffner
     given-names: Nico
+doi: 10.5281/zenodo.25388189
 repository-code: "https://github.com/Nico-AP/tiktok-metadata-kit"
 url: "https://pypi.org/project/tiktok-metadata-kit/"
 license: MIT
