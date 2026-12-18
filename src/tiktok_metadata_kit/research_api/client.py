@@ -368,8 +368,9 @@ class ResearchAPIClient:
             query: Filter conditions with ``and``, ``or``, and ``not`` keys,
                 each a list of condition objects. At least one non-empty key
                 is required. See API docs for condition structure.
-            start_date: Lower bound of video creation time (UTC). Defaults to today.
-            end_date: Upper bound of video creation time (UTC). Defaults to 29 days ago.
+            start_date: Lower bound of video creation time (UTC).
+                Defaults to 29 days ago.
+            end_date: Upper bound of video creation time (UTC). Defaults to today.
                 Must be within 30 days of ``start_date``.
             options: Optional pagination and filter settings - see
                 ``QueryVideosOptions```
